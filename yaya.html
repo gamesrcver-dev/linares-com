@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Conciencia Digital: simulador de phishing</title>
+<style>
+  /* ===== Colores como variables (modo claro y oscuro) ===== */
+  :root {
+    --bg: #f4f5f7; --card: #ffffff; --text: #1f2430; --muted: #5d6573;
+    --line: #d9dde4; --accent: #1a5fd0; --danger: #c62828; --danger-bg: #fdeaea;
+    --ok: #1b7a3d; --ok-bg: #e6f4ea; --warn-bg: #fff4d6; --code: #10151f; --code-text: #7dffa6;
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #14171d; --card: #1e232c; --text: #e8ebf0; --muted: #a2abb9;
+      --line: #343b47; --accent: #7fb0ff; --danger: #ff7b7b; --danger-bg: #3a1c1c;
+      --ok: #6fd48f; --ok-bg: #173323; --warn-bg: #3a3118;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #14171d; --card: #1e232c; --text: #e8ebf0; --muted: #a2abb9;
+    --line: #343b47; --accent: #7fb0ff; --danger: #ff7b7b; --danger-bg: #3a1c1c;
+    --ok: #6fd48f; --ok-bg: #173323; --warn-bg: #3a3118;
+  }
+  html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  h2 { font-size: 1.1rem; margin: 0 0 10px; }
+  p { margin: 0 0 10px; }
+  .muted { color: var(--muted); }
+  .aviso { background: var(--warn-bg); border: 1px solid var(--line); border-radius: 8px;
+    padding: 10px 14px; margin: 14px 0 20px; font-size: .92rem; }
+
+  /* ===== Bandeja de correos ===== */
+  .bandeja { display: grid; gap: 8px; margin-bottom: 14px; }
+  .correo { text-align: left; width: 100%; background: var(--card); color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; cursor: pointer; font: inherit; }
+  .correo:hover { border-color: var(--accent); }
+  .correo.activo { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+  .correo b { display: block; }
+  .correo small { color: var(--muted); }
+  .lector { background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+    padding: 14px 16px; margin-bottom: 14px; min-height: 120px; }
+  .lector .meta { color: var(--muted); font-size: .9rem; border-bottom: 1px solid var(--line);
+    padding-bottom: 8px; margin-bottom: 10px; }
+  .lector .enlace { color: var(--accent); text-decoration: underline; word-break: break-all; cursor: default; }
+
+  button.btn { font: inherit; font-weight: 600; border: 0; border-radius: 6px; padding: 10px 20px;
+    cursor: pointer; background: var(--accent); color: #fff; }
+  :root[data-theme="dark"] button.btn { color: #0b1220; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) button.btn { color: #0b1220; } }
+  button.btn.sec { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  button:focus-visible, input:focus-visible, .correo:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  #resultadoNormal { margin-top: 12px; padding: 10px 14px; border-radius: 8px; background: var(--ok-bg); display: none; }
+
+  /* ===== Vista dividida ===== */
+  #simulacion { display: none; margin-top: 28px; }
+  .dividida { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 800px) { .dividida { grid-template-columns: 1fr; } }
+  .marco { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card); }
+  .barra { padding: 8px 12px; font-size: .85rem; border-bottom: 1px solid var(--line);
+    background: var(--bg); display: flex; gap: 8px; align-items: center; }
+  .barra .url { flex: 1; background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 2px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .marco .cuerpo { padding: 20px; }
+
+  /* Panel izquierdo: login falso (siempre con colores claros, como una página real) */
+  #panelTrampa .cuerpo { background: #fff; color: #202124; }
+  .login { max-width: 340px; margin: 0 auto; text-align: center; }
+  .login .logo { font-size: 1.6rem; font-weight: 700; color: #d93025; margin-bottom: 4px; }
+  .login h3 { font-weight: 400; margin: 0 0 4px; font-size: 1.4rem; }
+  .login p { color: #5f6368; font-size: .9rem; }
+  .login label { display: block; text-align: left; font-size: .85rem; color: #5f6368; margin: 12px 0 4px; }
+  .login input { width: 100%; padding: 11px; font-size: 1rem; border: 1px solid #dadce0; border-radius: 4px;
+    background: #fff; color: #202124; }
+  .login .entrar { margin-top: 18px; width: 100%; background: #1a73e8; color: #fff; border: 0;
+    border-radius: 4px; padding: 11px; font-size: 1rem; font-weight: 600; cursor: pointer; }
+  .cargando { text-align: center; padding: 40px 0; color: #5f6368; }
+
+  /* Panel derecho: lo que pasa detrás */
+  .dato { margin-bottom: 12px; }
+  .dato span.et { font-size: .85rem; color: var(--muted); display: block; }
+  .vivo { font-family: ui-monospace, Menlo, Consolas, monospace; background: var(--code); color: var(--code-text);
+    padding: 8px 10px; border-radius: 6px; min-height: 2.2em; word-break: break-all; }
+  #alertaHack { display: none; background: var(--danger-bg); border: 2px solid var(--danger);
+    color: var(--danger); border-radius: 8px; padding: 12px 14px; margin: 14px 0; }
+  #alertaHack strong { font-size: 1.4rem; display: block; }
+  ul.pistas, ul.lecciones { padding-left: 20px; margin: 0 0 12px; }
+  ul.pistas li, ul.lecciones li { margin-bottom: 6px; }
+  #lecciones { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Conciencia Digital: ¿puedes detectar el phishing?</h1>
+  <p class="muted">Elige un correo de la bandeja y pulsa “Simular”. Descubre qué pasa si caes en la trampa.</p>
+  <div class="aviso"><b>Simulación educativa.</b> Todo ocurre en esta página: no se envía ningún dato a ningún servidor.
+    Aun así, escribe solo datos de prueba (por ejemplo, <i>prueba@ejemplo.com</i> y <i>clave123</i>), nunca tu contraseña real.</div>
+
+  <!-- ===== Paso 1: bandeja de entrada ===== -->
+  <h2>1. Bandeja de entrada</h2>
+  <div class="bandeja" id="bandeja"></div>
+  <div class="lector" id="lector"><span class="muted">Selecciona un correo para leerlo.</span></div>
+  <button class="btn" id="btnSimular" disabled>Simular</button>
+  <div id="resultadoNormal" role="status"></div>
+
+  <!-- ===== Paso 2: vista dividida ===== -->
+  <section id="simulacion" aria-live="polite">
+    <h2>2. Vista dividida</h2>
+    <div class="dividida">
+
+      <!-- Panel izquierdo: la trampa -->
+      <div class="marco" id="panelTrampa">
+        <div class="barra"><span>🔒</span><span class="url" id="urlFalsa"></span></div>
+        <div class="cuerpo" id="cuerpoTrampa">
+          <form class="login" id="formLogin" autocomplete="off">
+            <div class="logo">Gmail</div>
+            <h3>Iniciar sesión</h3>
+            <p>Verifica tu identidad para mantener tu cuenta activa</p>
+            <label for="fEmail">Correo electrónico</label>
+            <input id="fEmail" type="text" placeholder="prueba@ejemplo.com">
+            <label for="fPass">Contraseña</label>
+            <input id="fPass" type="password" placeholder="Contraseña de prueba">
+            <button class="entrar" type="submit">Siguiente</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Panel derecho: lo que pasa detrás -->
+      <div class="marco">
+        <div class="barra"><b>Lo que ve el atacante</b></div>
+        <div class="cuerpo">
+          <div class="dato"><span class="et">Correo capturado (en tiempo real)</span><div class="vivo" id="vEmail"></div></div>
+          <div class="dato"><span class="et">Contraseña capturada (en tiempo real)</span><div class="vivo" id="vPass"></div></div>
+          <div class="dato"><span class="et">Estado</span><div class="vivo" id="vEstado">Esperando datos…</div></div>
+
+          <div id="alertaHack" role="alert">
+            <strong>¡Hackeado!</strong>
+            Cuenta comprometida: el atacante ya tiene tu correo y tu contraseña.
+          </div>
+
+          <h2>Qué delataba al correo falso</h2>
+          <ul class="pistas" id="pistas"></ul>
+
+          <div id="lecciones">
+            <h2>Lección de conciencia digital</h2>
+            <ul class="lecciones">
+              <li>Ante un aviso urgente, no uses el enlace del correo: abre la app o escribe la dirección oficial tú mismo.</li>
+              <li>Activa la verificación en dos pasos: con ella, una contraseña robada no basta para entrar.</li>
+              <li>Si ya escribiste tu clave en un sitio dudoso, cámbiala de inmediato y revisa la actividad reciente de la cuenta.</li>
+              <li>Reporta el correo como phishing y avisa a tu equipo o familia.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p style="margin-top:20px"><button class="btn sec" id="btnReiniciar">Reiniciar y probar otros correos</button></p>
+  </section>
+</main>
+
+<script>
+/* ===== Datos: correos de ejemplo ===== */
+// Correos normales (se eligen 3 al azar en cada ronda)
+const normales = [
+  { de: "Marta Ruiz &lt;marta.ruiz@miempresa.com&gt;", asunto: "Reunión de equipo el jueves",
+    cuerpo: "Hola, te recuerdo que el jueves a las 10:00 revisamos el avance del proyecto. Lleva tus notas. ¡Gracias!",
+    porque: "Remitente conocido, dominio de tu empresa, sin enlaces ni urgencia." },
+  { de: "Librería Andina &lt;pedidos@libreriaandina.pe&gt;", asunto: "Tu pedido #4821 fue enviado",
+    cuerpo: "Hola Carlos, tu pedido salió hoy y llegará en 2 a 3 días. Puedes verlo entrando tú mismo a nuestra web.",
+    porque: "Es un aviso que esperabas, no pide datos y no te presiona." },
+  { de: "Boletín Ciencia Hoy &lt;novedades@cienciahoy.org&gt;", asunto: "Resumen semanal de ciencia",
+    cuerpo: "Esta semana: nuevas imágenes del telescopio espacial y un estudio sobre el sueño. Buena lectura.",
+    porque: "Boletín al que te suscribiste; no solicita contraseñas." },
+  { de: "Club de Lectura &lt;club@lecturaviva.net&gt;", asunto: "Próximo libro del mes",
+    cuerpo: "Votamos entre tres títulos. Responde este correo con tu favorito antes del viernes.",
+    porque: "Mensaje cotidiano de un grupo que conoces, sin enlaces sospechosos." }
+];
+// Correos maliciosos (se elige 1 al azar en cada ronda)
+const maliciosos = [
+  { de: "Soporte de Seguridad &lt;alerta@g00gle-seguridad.com&gt;", asunto: "⚠ URGENTE: su cuenta será suspendida en 24 horas",
+    cuerpo: "Estimado usuario, detectamos actividad sospechosa. Si no verifica su cuenta hoy, será eliminada permanentemente.",
+    enlace: "https://accounts.google.com.verifica-cuenta.xyz/login",
+    pistas: [
+      "El dominio del remitente es <b>g00gle-seguridad.com</b> (con ceros), no el de Google.",
+      "Crea urgencia y miedo: “24 horas”, “eliminada permanentemente”.",
+      "Saludo genérico (“Estimado usuario”) en lugar de tu nombre.",
+      "El enlace parece de Google, pero el dominio real es <b>verifica-cuenta.xyz</b> (lo que va justo antes de la primera “/”)."
+    ] },
+  { de: "Equipo Gmail &lt;no-reply@gmail-premios.info&gt;", asunto: "Ganaste 15 GB extra: confirma tu cuenta",
+    cuerpo: "¡Felicidades! Fuiste elegido para recibir almacenamiento gratis. Confirma tu identidad con tu contraseña para reclamarlo.",
+    enlace: "https://gmail.almacenamiento-gratis.top/reclamar",
+    pistas: [
+      "El dominio <b>gmail-premios.info</b> no pertenece a Google.",
+      "Promete un premio que nunca pediste: señal típica de anzuelo.",
+      "Pide tu contraseña “para confirmar”: ninguna empresa seria lo hace por correo.",
+      "El enlace lleva a <b>almacenamiento-gratis.top</b>, no a gmail.com."
+    ] }
+];
+
+/* ===== Estado y referencias al DOM ===== */
+let correos = [];        // los 4 correos de la ronda
+let seleccionado = null; // correo elegido
+const $ = id => document.getElementById(id);
+
+/* Mezcla una lista (Fisher-Yates) */
+function mezclar(lista) {
+  const a = lista.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/* Prepara una ronda: 3 normales + 1 malicioso, en orden aleatorio */
+function nuevaRonda() {
+  const malo = Object.assign({ malicioso: true }, mezclar(maliciosos)[0]);
+  const buenos = mezclar(normales).slice(0, 3).map(c => Object.assign({ malicioso: false }, c));
+  correos = mezclar([malo, ...buenos]);
+  seleccionado = null;
+  $("simulacion").style.display = "none";
+  $("resultadoNormal").style.display = "none";
+  $("btnSimular").disabled = true;
+  $("lector").innerHTML = '<span class="muted">Selecciona un correo para leerlo.</span>';
+  dibujarBandeja();
+}
+
+/* Dibuja la lista de correos */
+function dibujarBandeja() {
+  const cont = $("bandeja");
+  cont.innerHTML = "";
+  correos.forEach((c, i) => {
+    const b = document.createElement("button");
+    b.className = "correo";
+    b.innerHTML = "<b>" + c.asunto + "</b><small>" + c.de + "</small>";
+    b.onclick = () => elegir(i, b);
+    cont.appendChild(b);
+  });
+}
+
+/* Muestra el correo elegido en el lector */
+function elegir(i, boton) {
+  seleccionado = correos[i];
+  document.querySelectorAll(".correo").forEach(b => b.classList.remove("activo"));
+  boton.classList.add("activo");
+  const c = seleccionado;
+  $("lector").innerHTML = '<div class="meta"><b>De:</b> ' + c.de + "<br><b>Asunto:</b> " + c.asunto + "</div><p>" +
+    c.cuerpo + "</p>" +
+    (c.enlace ? '<p><span class="enlace">Verificar mi cuenta ahora</span><br><small class="muted">Destino del enlace: ' + c.enlace + "</small></p>" : "");
+  $("btnSimular").disabled = false;
+  $("resultadoNormal").style.display = "none";
+  $("simulacion").style.display = "none";
+}
+
+/* ===== Botón Simular ===== */
+$("btnSimular").onclick = () => {
+  if (!seleccionado) return;
+  if (!seleccionado.malicioso) {
+    // Correo normal: no hay trampa, se explica por qué es seguro
+    $("resultadoNormal").style.display = "block";
+    $("resultadoNormal").textContent = "✔ Este correo es legítimo. " + seleccionado.porque +
+      " Prueba con otro: uno de los cuatro es phishing.";
+    $("simulacion").style.display = "none";
+    return;
+  }
+  iniciarSimulacion(seleccionado);
+};
+
+/* Abre la vista dividida dentro de la misma página */
+function iniciarSimulacion(c) {
+  $("simulacion").style.display = "block";
+  $("alertaHack").style.display = "none";
+  $("lecciones").style.display = "none";
+  $("vEmail").textContent = "";
+  $("vPass").textContent = "";
+  $("vEstado").textContent = "Esperando datos…";
+  $("urlFalsa").textContent = c.enlace;
+  $("pistas").innerHTML = c.pistas.map(p => "<li>" + p + "</li>").join("");
+  // Restablece el formulario falso (por si se ejecutó antes)
+  $("cuerpoTrampa").innerHTML = formularioHTML;
+  conectarFormulario();
+  $("simulacion").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+/* Guardamos el formulario original para poder restaurarlo */
+const formularioHTML = $("cuerpoTrampa").innerHTML;
+
+/* Conecta los eventos del formulario falso */
+function conectarFormulario() {
+  const email = $("fEmail"), pass = $("fPass"), form = $("formLogin");
+
+  // En tiempo real: lo que se escribe aparece en el panel derecho (textContent evita inyectar HTML)
+  email.addEventListener("input", () => {
+    $("vEmail").textContent = email.value;
+    $("vEstado").textContent = "Capturando teclas…";
+  });
+  pass.addEventListener("input", () => {
+    $("vPass").textContent = pass.value;
+    $("vEstado").textContent = "Capturando teclas…";
+  });
+
+  // Al enviar: la "trampa" se cierra y aparece el aviso de cuenta comprometida
+  form.addEventListener("submit", e => {
+    e.preventDefault();
+    $("vEmail").textContent = email.value;
+    $("vPass").textContent = pass.value;
+    $("vEstado").textContent = "Datos enviados al servidor del atacante";
+    $("cuerpoTrampa").innerHTML = '<div class="cargando">Verificando…</div>';
+    setTimeout(() => {
+      $("cuerpoTrampa").innerHTML = '<div class="cargando">Gracias. Tu cuenta fue verificada.<br><small>(Eso es lo que quiere que creas el atacante.)</small></div>';
+      $("alertaHack").style.display = "block";
+      $("lecciones").style.display = "block";
+      $("vEstado").textContent = "Cuenta comprometida";
+    }, 1200);
+  });
+}
+
+/* ===== Botón Reiniciar ===== */
+$("btnReiniciar").onclick = () => {
+  nuevaRonda();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+};
+
+nuevaRonda(); // Primera ronda al cargar
+</script>
+</body>
+</html>
